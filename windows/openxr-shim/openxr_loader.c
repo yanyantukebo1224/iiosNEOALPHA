@@ -18,13 +18,15 @@
 
 #define XR_NO_PROTOTYPES
 #define XR_USE_GRAPHICS_API_D3D11
+#include <windows.h>
+#include <d3d11.h>
+#include <dxgi.h>
 #include <openxr/openxr.h>
 #include <openxr/openxr_platform.h>
-#include <windows.h>
 #include <stdint.h>
 #include <string.h>
 #include <stdio.h>
-#include "../../host-bridge/ios_bridge.h"
+#include "../host-bridge/ios_bridge.h"
 
 // ---------------------------------------------------------------- vtable
 
