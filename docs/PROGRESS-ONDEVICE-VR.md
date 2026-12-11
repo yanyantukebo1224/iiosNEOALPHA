@@ -8,7 +8,7 @@ Target: iPhone standalone execution of Windows/OpenXR VR software. PC streaming 
 
 **Milestone 1 — Make the existing OpenXR shim compile cleanly and define a valid session lifecycle.**
 
-Status: Milestone 1 compile gate passed. The OpenXR shim compiled successfully as a Windows x86-64 DLL, and the workflow uploaded the DLL as a 30-day artifact. A follow-up lifecycle correctness fix is now committed and awaiting another compile check. Runtime/device validation remain open.
+Status: Milestone 1 compile gate passed. The OpenXR shim compiled successfully as a Windows x86-64 DLL, and the workflow uploaded the DLL as a 30-day artifact. The follow-up EXITING-state correction also passed CI and produced a second retained DLL. Runtime/device validation remain open.
 
 ## Baseline audit
 
@@ -44,16 +44,18 @@ Status: Milestone 1 compile gate passed. The OpenXR shim compiled successfully a
 - Updated the graphics properties to max image width/height, made host-call macros variadic, removed the bogus no-op binding-count loop, and replaced the invalid action-handle error with `XR_ERROR_HANDLE_INVALID`.
 - A later compiler pass found one remaining occurrence of the invalid error constant and a bare return inside `xrEndFrame`; both were corrected.
 - CI run `48704510604` completed successfully: the shim compile step and DLL output verification both passed.
-- CI run `48704621484` completed successfully and uploaded artifact `iios-openxr-shim-ed95ba3c1748fee0295a8829ac6f707016e8e822` (37,410 bytes; expires 2027-01-10). This confirms the 30-day artifact-retention path works.
-- Corrected normal session shutdown: after STOPPING and xrEndSession, the shim now emits EXITING rather than incorrectly transitioning to LOSS_PENDING. This latest change still needs a compile check.
-- Confirmed the pinned FEX, Wine, and DXMT submodule commits correspond to the configured upstream branches; OpenXR-SDK is pinned to a specific commit.
+- CI run `48704621484` completed successfully and uploaded artifact `iios-openxr-shim-ed95ba3c1748fee0295a8829ac6f707016e8e822` (37,410 bytes; expires 2027-01-10).
+- Corrected normal session shutdown: after STOPPING and xrEndSession, the shim emits EXITING rather than incorrectly transitioning to LOSS_PENDING.
+- CI run `48704863297` passed with the EXITING correction and uploaded artifact `iios-openxr-shim-a8f84afb6bc549291239ae82884d7e235d10d1f6` (37,399 bytes; expires 2027-01-10).
+- Confirmed `steam/madeira` is already a submodule pinned at `fbad430410b4075192166172447c859714726de9`. Its FEX/Wine/DXMT gitlinks exactly match the separate `windows/vendor/{FEX,wine,dxmt}` pins, so the existing Madeira build recipes can be reused without changing those dependency revisions.
+- Madeira's `docs/BUILDING.md` records substantial build inputs outside the repository (llvm-mingw toolchain, iOS LLVM host/target builds, and optional licensed/third-party inputs). The recipes are available in the submodule, but `windows/build-layer.sh layer` does not invoke them yet.
 - The host implementation is `xrcore/WindowsHost.swift` (not `app/WindowsHost.swift`). It is a real Swift shell, but `exportVTable()` is empty, `ios_host_get_vtable()` returns nil, and game launch is still an `IOS_LAYER_TODO`. The C bridge header exists; its callbacks are not wired to XRCore yet.
 - Restricted the full Xcode IPA workflow to pushes on `main` (relevant source paths) or manual dispatch. Previously it ran on every branch commit and would waste time on each incremental change.
 - No successful C compilation or iPhone device test has been confirmed yet.
 
 ## Next actions
 1. Compile-check the latest EXITING-state correction.
-2. Port the necessary Madeira build recipes into this repository; the current `windows/build-layer.sh layer` only prints placeholders and does not build FEX/Wine/DXMT.
+2. Reuse the already-pinned `steam/madeira` build recipes and matching vendor commits; first map the minimum native archives and PE modules required for the first launch instead of building every optional graphics backend.
 3. Design the FEX/Wine-to-native host callback bridge before wiring `ios_host_get_vtable`; the current shim's GetProcAddress assumption must be verified against Madeira's single-process model.
 4. Implement the host vtable using the existing XRCore pose/controller data and a real Metal/DXMT shared-texture path. Do not report graphical OpenXR as working before this exists.
 
