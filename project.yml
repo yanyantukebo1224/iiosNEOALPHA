@@ -26,6 +26,7 @@ targets:
       - path: xrcore
       - path: demo-game
       - path: alvr-client
+      - path: link
     info:
       path: app/Info.plist
       properties:
@@ -34,6 +35,9 @@ targets:
         CFBundleVersion: "1"
         UILaunchScreen: {}
         NSCameraUsageDescription: "iios uses the camera for real-time passthrough, spatial tracking (SLAM), and hand tracking."
+        NSLocalNetworkUsageDescription: "iios discovers and connects to your nearby iPhone or iPad to provide two-device VR."
+        NSBonjourServices:
+          - "_iios-link._tcp"
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationLandscapeRight
         UIRequiresFullScreen: true
