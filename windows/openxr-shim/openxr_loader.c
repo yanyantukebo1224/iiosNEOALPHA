@@ -507,7 +507,7 @@ XRAPI_ATTR XrResult XRAPI_CALL xrGetActionStateFloat(XrSession session, const Xr
     int32_t slot = (int32_t)(uintptr_t)info->action - 1;
     memset(out, 0, sizeof(*out));
     out->type = XR_TYPE_ACTION_STATE_FLOAT;
-    if (slot < 0 || slot >= MAX_ACTIONS || !g_actions[slot].used) return XR_ERROR_ACTION_HANDLE_INVALID;
+    if (slot < 0 || slot >= MAX_ACTIONS || !g_actions[slot].used) return XR_ERROR_HANDLE_INVALID;
     uint32_t buttons; float trigger, grip; ios_pose pose;
     lookup_action(slot, &buttons, &trigger, &grip, &pose);
     const char *n = g_actions[slot].name;
@@ -620,7 +620,7 @@ XRAPI_ATTR XrResult XRAPI_CALL xrEndFrame(XrSession session, const XrFrameEndInf
     (void)session;
     if (!info) return XR_ERROR_VALIDATION_FAILURE;
     HOST_CALL(XR_ERROR_RUNTIME_FAILURE, {
-        if (!host->submit_frame) return;
+        if (!host->submit_frame) return XR_ERROR_RUNTIME_FAILURE;
         uint64_t eyes[2] = { g_image_handles[0], g_image_handles[1] };
         ios_pose head_views[2];
         for (int i = 0; i < 2; i++) {
