@@ -18,7 +18,7 @@ DIST=dist
 mkdir -p "$DIST"
 
 build_shim() {
-    (cd openxr-shim && ./build.sh)
+    (cd openxr-shim && bash ./build.sh)
 }
 
 build_layer() {
