@@ -1,0 +1,53 @@
+# On-device PCVR Progress Log
+
+Last updated: 2026-12-11
+Working branch: `work/ondevice-openxr-foundation`
+Target: iPhone standalone execution of Windows/OpenXR VR software. PC streaming is out of the critical path.
+
+## Current milestone
+
+**Milestone 1 — Make the existing OpenXR shim compile cleanly and define a valid session lifecycle.**
+
+Status: In progress. Repository audit completed; no runtime build or device validation has been performed in this session.
+
+## Baseline audit
+
+### Reuse candidates already present
+- `xrcore/`: Swift XRCore and C ABI; includes head pose, projection, hand-derived controller state, scene primitives, and diagnostics.
+- `windows/host-bridge/ios_bridge.h`: C vtable contract for head/controller poses, swapchain allocation/acquire/release, frame submission, exit request, and eye render size.
+- `windows/openxr-shim/openxr_loader.c`: OpenXR entry points for instance/system/session, spaces, actions, frame loop, event polling, and a preliminary swapchain path.
+- `windows/openxr-shim/build.sh` and `.github/workflows/windows-layer.yml`: shim build path using llvm-mingw.
+- `windows/vendor/` submodule declarations: FEX iOS fork, Wine Madeira fork, DXMT iOS fork, and Khronos OpenXR-SDK.
+- `docs/ONDEVICE-STEAM.md`: intended FEX + Wine + DXMT + OpenXR architecture.
+
+### Confirmed blockers / inconsistencies
+1. `openxr_loader.c` references `SESSION_IDLE_PENDING` and `SESSION_VISIBLE` in `to_xr_state()`, but neither value exists in `ShimSessionState`. This is a compile blocker.
+2. The state machine skips the OpenXR VISIBLE state; `xrEndSession` moves directly to EXIT_PENDING rather than STOPPING.
+3. Swapchain image enumeration returns placeholder D3D11 texture pointers. This is not a usable DXMT-to-Metal interop implementation.
+4. The shim's host bridge is only a header contract in the inspected paths. The declared host callbacks need a real exported implementation in the iOS app.
+5. `windows/build-layer.sh layer` currently prints instructions/placeholders for FEX, Wine, and DXMT rather than building those components.
+6. `project.yml` does not include a Windows host implementation target/source path, and the previously documented `app/WindowsHost.swift` path was not found.
+7. `xrcore/XRCAPI.swift` currently ignores `predicted_time_s` for head pose and ignores the requested space in `xrc_get_space_from_head`; this is a later timing/space correctness task.
+
+## Work log
+
+### 2026-12-11 — Initial audit
+- Created isolated working branch `work/ondevice-openxr-foundation` from `main`.
+- Read: `README.md`, `project.yml`, `windows/openxr-shim/openxr_loader.c`, `windows/openxr-shim/build.sh`, `windows/host-bridge/ios_bridge.h`, `windows/build-layer.sh`, `.github/workflows/windows-layer.yml`, `.gitmodules`, `docs/ONDEVICE-STEAM.md`, `docs/SIDELOADING.md`, `docs/BUILDING.md`, `docs/LIMITATIONS.md`, `xrcore/XRCAPI.swift`, and `xrcore/include/xrc.h`.
+- No source code changed yet.
+- No build, CI run, or device test was performed.
+
+## Next actions
+1. Correct the shim's OpenXR session-state enum and lifecycle progression.
+2. Add a lightweight compile/syntax validation job or script so this blocker is caught before a full iOS build.
+3. Audit the exact vendor submodule commits and Madeira's build prerequisites before attempting the expensive layer build.
+4. Implement the iOS host vtable only after confirming the current XRCore/compositor APIs and app lifecycle.
+5. Replace placeholder swapchain handling with a real DXMT texture-sharing design; do not report graphical OpenXR as working before this exists.
+
+## Definition of done for the first usable milestone
+- The shim builds as a Windows x86-64 DLL in CI.
+- Khronos OpenXR loader/runtime negotiation succeeds.
+- Session state events follow valid OpenXR progression.
+- `xrLocateViews` returns distinct left/right eye poses and valid FOV.
+- Swapchain images are real renderable textures, not placeholder pointers.
+- A minimal OpenXR test app reaches frame submission on iPhone hardware.
