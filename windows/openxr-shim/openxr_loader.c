@@ -42,14 +42,14 @@ static BOOL load_host_vtable(void) {
     return host && host->version == IOS_BRIDGE_VERSION;
 }
 
-#define HOST_CALL(ret, expr) do { \
+#define HOST_CALL(ret, ...) do { \
     if (!load_host_vtable()) return (ret); \
-    expr; \
+    __VA_ARGS__; \
 } while (0)
 
-#define HOST_CALLV(expr) do { \
+#define HOST_CALLV(...) do { \
     if (!load_host_vtable()) return; \
-    expr; \
+    __VA_ARGS__; \
 } while (0)
 
 // ---------------------------------------------------------------- state
@@ -178,7 +178,8 @@ XRAPI_ATTR XrResult XRAPI_CALL xrGetSystemProperties(XrInstance instance, XrSyst
     props->vendorId = 0x1057;
     props->systemId = system_id_gen;
     strncpy(props->systemName, "iios iPhone", XR_MAX_SYSTEM_NAME_SIZE - 1);
-    props->graphicsProperties.maxSwapchainImageCount = 8;
+    props->graphicsProperties.maxSwapchainImageWidth = 8192;
+    props->graphicsProperties.maxSwapchainImageHeight = 8192;
     props->trackingProperties.positionTracking = XR_TRUE;
     props->trackingProperties.orientationTracking = XR_TRUE;
     return XR_SUCCESS;
@@ -452,7 +453,6 @@ XRAPI_ATTR XrResult XRAPI_CALL xrSuggestInteractionProfileBindings(
 XRAPI_ATTR XrResult XRAPI_CALL xrAttachSessionActionSets(XrSession session, const XrSessionActionSetsAttachInfo *info) {
     (void)session;
     if (!info) return XR_ERROR_VALIDATION_FAILURE;
-    for (uint32_t i = 0; i < info->countSuggestedBindings; i++) { /* no-op */ }
     for (int i = 0; i < MAX_ACTIONSETS; i++) g_actionsets[i].active = 1;
     return XR_SUCCESS;
 }
@@ -487,7 +487,7 @@ XRAPI_ATTR XrResult XRAPI_CALL xrGetActionStateBoolean(XrSession session, const 
     int32_t slot = (int32_t)(uintptr_t)info->action - 1;
     memset(out, 0, sizeof(*out));
     out->type = XR_TYPE_ACTION_STATE_BOOLEAN;
-    if (slot < 0 || slot >= MAX_ACTIONS || !g_actions[slot].used) return XR_ERROR_ACTION_HANDLE_INVALID;
+    if (slot < 0 || slot >= MAX_ACTIONS || !g_actions[slot].used) return XR_ERROR_HANDLE_INVALID;
     uint32_t buttons; float trigger, grip; ios_pose pose;
     lookup_action(slot, &buttons, &trigger, &grip, &pose);
     const char *n = g_actions[slot].name;
