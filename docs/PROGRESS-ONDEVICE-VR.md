@@ -8,7 +8,7 @@ Target: iPhone standalone execution of Windows/OpenXR VR software. PC streaming 
 
 **Milestone 1 — Make the existing OpenXR shim compile cleanly and define a valid session lifecycle.**
 
-Status: In progress. Repository audit completed; the session-state fix and focused cross-compile workflow are committed. CI/device results are still pending.
+Status: In progress. Session-state fix and focused cross-compile workflow are committed. First CI attempt exposed a script-permission issue; both callers now invoke the build script through bash. Corrected CI result is pending.
 
 ## Baseline audit
 
@@ -37,13 +37,17 @@ Status: In progress. Repository audit completed; the session-state fix and focus
 - Fixed the shim's invalid internal state references and non-standard EXIT_PENDING mapping; added VISIBLE, STOPPING, and EXITING states with ordered event progression.
 - Made STOPPING event emission one-shot and required xrEndSession to follow STOPPING.
 - Added `.github/workflows/openxr-shim-check.yml` to cross-compile the shim with MinGW-w64 on pushes to this work branch and relevant pull requests.
-- The edits are committed, but compilation has not yet been confirmed. No iPhone device test was performed.
+- The first focused CI run reached the compile step but failed before invoking the compiler: `windows/openxr-shim/build.sh` lacks executable permission. This was a workflow invocation issue, not yet a C compile result.
+- Updated both the new workflow and `windows/build-layer.sh` to invoke the script with `bash`, avoiding reliance on the executable bit.
+- Confirmed the pinned FEX, Wine, and DXMT submodule commits correspond to the configured upstream branches; OpenXR-SDK is pinned to a specific commit.
+- Confirmed there is no `WindowsHost.swift` in the current `app/` directory listing. The C bridge header exists, but the host-side Swift implementation is not present in this branch.
+- No successful C compilation or iPhone device test has been confirmed yet.
 
 ## Next actions
-1. Check the new cross-compile workflow result and fix any additional compiler errors.
-2. Audit the exact vendor submodule commits and Madeira's build prerequisites before attempting the expensive layer build.
-3. Implement the iOS host vtable only after confirming the current XRCore/compositor APIs and app lifecycle.
-4. Replace placeholder swapchain handling with a real DXMT texture-sharing design; do not report graphical OpenXR as working before this exists.
+1. Check the corrected cross-compile workflow and fix any C compiler errors.
+2. Port the necessary Madeira build recipes into this repository; the current `windows/build-layer.sh layer` only prints placeholders and does not build FEX/Wine/DXMT.
+3. Implement the missing iOS host vtable in Swift after mapping the existing XRCore/compositor APIs and app lifecycle.
+4. Replace placeholder swapchain handling with real DXMT texture sharing; do not report graphical OpenXR as working before this exists.
 
 ## Definition of done for the first usable milestone
 - The shim builds as a Windows x86-64 DLL in CI.
