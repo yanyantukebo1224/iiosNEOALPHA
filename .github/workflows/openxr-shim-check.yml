@@ -1,0 +1,37 @@
+name: OpenXR shim compile check
+
+on:
+  push:
+    branches:
+      - "work/**"
+    paths:
+      - "windows/openxr-shim/**"
+      - "windows/host-bridge/**"
+      - ".github/workflows/openxr-shim-check.yml"
+  pull_request:
+    paths:
+      - "windows/openxr-shim/**"
+      - "windows/host-bridge/**"
+      - ".github/workflows/openxr-shim-check.yml"
+
+jobs:
+  compile-x86_64-windows:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install MinGW-w64
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-mingw-w64-x86-64
+
+      - name: Compile OpenXR shim
+        run: |
+          CC=x86_64-w64-mingw32-gcc ./windows/openxr-shim/build.sh
+
+      - name: Verify DLL output
+        run: |
+          test -s windows/dist/shim/openxr_loader.dll
+          file windows/dist/shim/openxr_loader.dll
