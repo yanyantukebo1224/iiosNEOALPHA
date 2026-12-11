@@ -6,7 +6,7 @@ Updated: 2026-12-11
 
 Do not rebuild FEX, Wine, or DXMT from scratch and do not treat their maturity as the main schedule risk. Use the already-pinned `steam/madeira` source as the execution host and integrate iios XRCore/OpenXR into that working runtime.
 
-Madeira 0.2.0 has a published iOS IPA and already runs Windows PC games locally on iPhone. Its release notes describe x86-64 to ARM64 translation, Wine ARM64EC, DXMT for Direct3D 11, and native D3D12. The IPA is 186 MB and requires iOS 26 or later. This is a concrete, existing runtime, not a speculative dependency.
+Madeira 0.2.0 has a published iOS IPA and already runs Windows PC games locally on iPhone. Its release notes describe x86-64 to ARM64 translation, Wine ARM64EC, DXMT for Direct3D 11, and native D3D12. The IPA is 186 MB and requires iOS 26 or later. The iios submodule pin `fbad430410b4075192166172447c859714726de9` is also the current Madeira `main` HEAD (2026-12-11 check), and is newer than the v0.2.0 release tag. This is a concrete, current runtime dependency, not a speculative dependency.
 
 ## Correct code-path distinction
 
