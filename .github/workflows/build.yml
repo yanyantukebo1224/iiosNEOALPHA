@@ -1,8 +1,17 @@
 name: build-ipa
 
 on:
+  # The full Xcode archive is intentionally limited to main. Feature-branch
+  # changes use focused checks; run a full IPA build manually when needed.
   push:
-    branches: ["**"]
+    branches: ["main"]
+    paths:
+      - "app/**"
+      - "xrcore/**"
+      - "demo-game/**"
+      - "alvr-client/**"
+      - "project.yml"
+      - ".github/workflows/build.yml"
   workflow_dispatch:
 
 jobs:
