@@ -82,6 +82,7 @@ static struct ShimActionSet g_actionsets[MAX_ACTIONSETS];
 static ShimSessionState g_state = SESSION_IDLE;
 static int g_session_alive = 0;
 static int g_stopping_event_sent = 0;
+static int g_exit_event_sent = 0;
 static int32_t g_swapchain_id = -1;
 static uint32_t g_image_count = 0;
 static uint64_t g_image_handles[8] = { 0 };
@@ -261,6 +262,7 @@ XRAPI_ATTR XrResult XRAPI_CALL xrCreateSession(XrInstance instance, const XrSess
     g_state = SESSION_IDLE;
     g_session_alive = 1;
     g_stopping_event_sent = 0;
+    g_exit_event_sent = 0;
     *out = (XrSession)(uintptr_t)0x105701;
     return XR_SUCCESS;
 }
@@ -285,6 +287,7 @@ XRAPI_ATTR XrResult XRAPI_CALL xrEndSession(XrSession session) {
     if (!g_session_alive || g_state != SESSION_STOPPING)
         return XR_ERROR_SESSION_NOT_STOPPING;
     g_state = SESSION_EXITING;
+    g_exit_event_sent = 0;
     return XR_SUCCESS;
 }
 
@@ -313,9 +316,15 @@ XRAPI_ATTR XrResult XRAPI_CALL xrPollEvent(XrInstance instance, XrEventDataBuffe
             g_state = SESSION_VISIBLE;
         } else if (g_state == SESSION_VISIBLE) {
             g_state = SESSION_FOCUSED;
-        } else if (g_state == SESSION_EXITING) {
-            g_state = SESSION_LOSS_PENDING;
-            g_session_alive = 0;
+        } else if (g_state == SESSION_EXITING && !g_exit_event_sent) {
+            // EXITING is the normal completion state after xrEndSession.
+            // LOSS_PENDING is reserved for an actual runtime loss.
+            g_exit_event_sent = 1;
+            event->type = XR_TYPE_EVENT_DATA_SESSION_STATE_CHANGED;
+            XrEventDataSessionStateChanged *sc = (XrEventDataSessionStateChanged *)event;
+            sc->type = XR_TYPE_EVENT_DATA_SESSION_STATE_CHANGED;
+            sc->state = XR_SESSION_STATE_EXITING;
+            return XR_SUCCESS;
         } else if (g_state == SESSION_STOPPING && !g_stopping_event_sent) {
             // Emit STOPPING once; the application then calls xrEndSession.
             g_stopping_event_sent = 1;
