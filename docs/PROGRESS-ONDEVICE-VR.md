@@ -53,10 +53,14 @@ Status: Milestone 1 compile gate passed. The OpenXR shim compiled successfully a
 - Restricted the full Xcode IPA workflow to pushes on `main` (relevant source paths) or manual dispatch. Previously it ran on every branch commit and would waste time on each incremental change.
 - No successful C compilation or iPhone device test has been confirmed yet.
 
+## Current review
+- Draft PR: https://github.com/yanyantukebo1224/iiosNEOALPHA/pull/1
+- Integration design: [ONDEVICE-OPENXR-INTEGRATION.md](ONDEVICE-OPENXR-INTEGRATION.md). This records the confirmed GetProcAddress/native-Mach-O mismatch and the proposed Wine Unix-call bridge direction.
+
 ## Next actions
 1. Compile-check the latest EXITING-state correction.
 2. Reuse the already-pinned `steam/madeira` build recipes and matching vendor commits; first map the minimum native archives and PE modules required for the first launch instead of building every optional graphics backend.
-3. Design the FEX/Wine-to-native host callback bridge before wiring `ios_host_get_vtable`; the current shim's GetProcAddress assumption must be verified against Madeira's single-process model.
+3. Replace the shim's current `GetProcAddress(GetModuleHandleW(NULL), "ios_host_get_vtable")` assumption: it looks in the guest PE main module, not the native iOS Mach-O symbol table. Implement a guest-visible Wine Unix-call/builtin bridge after confirming the pinned Madeira/Wine ABI.
 4. Implement the host vtable using the existing XRCore pose/controller data and a real Metal/DXMT shared-texture path. Do not report graphical OpenXR as working before this exists.
 
 ## Definition of done for the first usable milestone
