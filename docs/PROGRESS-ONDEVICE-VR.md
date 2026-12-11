@@ -54,7 +54,7 @@ Status: Milestone 1 compile gate passed. The OpenXR shim compiled successfully a
 - No successful C compilation or iPhone device test has been confirmed yet.
 
 ## 2026-12-11 strategy correction
-- User correctly noted that FEX/Wine are mature existing projects. Audit confirmed the pinned `steam/madeira` submodule contains an existing iOS Windows-game runtime and build recipes; Madeira 0.2.0 also has a published 186 MB iOS IPA and local Windows-game execution.
+- User correctly noted that FEX/Wine are mature existing projects. Audit confirmed the pinned `steam/madeira` submodule contains an existing iOS Windows-game runtime and build recipes; Madeira 0.2.0 also has a published 186 MB iOS IPA and local Windows-game execution. Verified the submodule SHA `fbad430410b4075192166172447c859714726de9` exactly matches Madeira upstream `main` HEAD on 2026-12-11 and is newer than the v0.2.0 release tag.
 - Production launch path is Madeira's `WineProcessBridge.m` calling `__wine_main(argc, argv)` through `wine_process_start(prefix_path)`. Do not confuse it with `FEXBridge.mm`, which includes a minimal FEXCore/ELF smoke-test harness.
 - The previous estimate of 1–3 months for FEX/Wine startup was too pessimistic. Revised estimates: existing Windows app launch hours–days if toolchain/artifacts are accessible; OpenXR lifecycle + pose smoke test several days–2 weeks; first real stereo frame 2–6 weeks; first playable Windows VR title roughly 1–3 months or more. These are estimates, not guarantees.
 - New plan: use Madeira as the execution host and integrate iios XRCore/OpenXR into that host, instead of recreating its launch/runtime pipeline in the minimal iios XcodeGen target.
