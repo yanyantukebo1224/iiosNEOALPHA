@@ -83,6 +83,7 @@ Status: Milestone 1 compile gate passed. The OpenXR shim compiled successfully a
 - User confirmed Madeira has already been tried and chose an original iPhone↔iPad communication path with automatic nearby-device discovery.
 - Added `link/LinkDiscovery.swift`: Bonjour service discovery using `_iios-link._tcp`, HMD/compute role labels, HMD-only deterministic connection initiation, TCP connection establishment, and protocol-v1 newline-delimited hello validation.
 - Added `link` to the XcodeGen source list and declared `NSLocalNetworkUsageDescription` plus `NSBonjourServices` in `project.yml`.
+- Wired discovery into `ContentView`: iPhone selects the HMD role, iPad selects compute, both start browsing/advertising on app appearance, and the home screen displays connection status.
 - Added `docs/LINK-TRANSPORT.md` defining the split traffic design: TCP control, UDP tracking, separate low-latency video transport, and dedicated audio.
 - Important limitations: discovery class is not yet connected to the UI; no signed build or device-to-device test has run; initial hello is not encrypted/authenticated and must not carry secrets or privileged commands. Secure identity/trust and transport encryption are required before general use.
-- Next: add connection-state UI/reconnect handling, validate XcodeGen/Swift compilation, then install on iPhone 16e and iPad Air M2 to verify Bonjour discovery and hello handshake before implementing tracking/video.
+- Next: validate XcodeGen/Swift compilation, then install on iPhone 16e and iPad Air M2 to verify Bonjour discovery and hello handshake before implementing tracking/video. Add reconnect/backoff and authenticated encryption before sending privileged commands.
