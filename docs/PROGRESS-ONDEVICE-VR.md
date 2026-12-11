@@ -8,7 +8,7 @@ Target: iPhone standalone execution of Windows/OpenXR VR software. PC streaming 
 
 **Milestone 1 — Make the existing OpenXR shim compile cleanly and define a valid session lifecycle.**
 
-Status: In progress. CI reaches the C compiler. Initial compiler diagnostics exposed include, OpenXR ABI, and macro issues; the fixes are committed and another compile is pending.
+Status: In progress. CI reaches the C compiler. Several header/API mismatches have been fixed; the latest pass narrowed the remaining hard failure to one missed error constant. That fix and a return-type cleanup are committed; another compile is pending.
 
 ## Baseline audit
 
@@ -41,7 +41,8 @@ Status: In progress. CI reaches the C compiler. Initial compiler diagnostics exp
 - The next CI run reached the compiler and found two concrete source issues: D3D11 platform types were used before including their headers, and the host bridge include path pointed one directory too high.
 - Fixed include order to load Windows/D3D11/DXGI headers before `openxr_platform.h`, and corrected the bridge path to `../host-bridge/ios_bridge.h`.
 - The next compiler pass exposed: an invalid graphics-property field, a macro that could not accept comma-containing blocks, an incorrect action-set count field, and a non-existent action-handle error constant.
-- Updated the graphics properties to max image width/height, made host-call macros variadic, removed the bogus no-op binding-count loop, and switched to the OpenXR handle error constant. A fresh CI run is pending.
+- Updated the graphics properties to max image width/height, made host-call macros variadic, removed the bogus no-op binding-count loop, and replaced the invalid action-handle error with `XR_ERROR_HANDLE_INVALID`.
+- A later compiler pass found one remaining occurrence of the invalid error constant and a bare return inside `xrEndFrame`; both were corrected. Another CI pass is pending.
 - Confirmed the pinned FEX, Wine, and DXMT submodule commits correspond to the configured upstream branches; OpenXR-SDK is pinned to a specific commit.
 - Confirmed there is no `WindowsHost.swift` in the current `app/` directory listing. The C bridge header exists, but the host-side Swift implementation is not present in this branch.
 - Restricted the full Xcode IPA workflow to pushes on `main` (relevant source paths) or manual dispatch. Previously it ran on every branch commit and would waste time on each incremental change.
