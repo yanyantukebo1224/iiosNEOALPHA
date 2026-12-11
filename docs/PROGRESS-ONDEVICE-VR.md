@@ -8,7 +8,7 @@ Target: iPhone standalone execution of Windows/OpenXR VR software. PC streaming 
 
 **Milestone 1 — Make the existing OpenXR shim compile cleanly and define a valid session lifecycle.**
 
-Status: In progress. Session-state fix and focused cross-compile workflow are committed. CI now reaches the C compiler and has exposed/fixed two include errors; the next compile result is pending.
+Status: In progress. CI reaches the C compiler. Initial compiler diagnostics exposed include, OpenXR ABI, and macro issues; the fixes are committed and another compile is pending.
 
 ## Baseline audit
 
@@ -39,7 +39,9 @@ Status: In progress. Session-state fix and focused cross-compile workflow are co
 - Added `.github/workflows/openxr-shim-check.yml` to cross-compile the shim with MinGW-w64 on pushes to this work branch and relevant pull requests.
 - The first focused CI run failed before invoking the compiler because `windows/openxr-shim/build.sh` lacks executable permission. Both the workflow and `windows/build-layer.sh` now invoke it through `bash`.
 - The next CI run reached the compiler and found two concrete source issues: D3D11 platform types were used before including their headers, and the host bridge include path pointed one directory too high.
-- Fixed include order to load Windows/D3D11/DXGI headers before `openxr_platform.h`, and corrected the bridge path to `../host-bridge/ios_bridge.h`. A new CI run is pending.
+- Fixed include order to load Windows/D3D11/DXGI headers before `openxr_platform.h`, and corrected the bridge path to `../host-bridge/ios_bridge.h`.
+- The next compiler pass exposed: an invalid graphics-property field, a macro that could not accept comma-containing blocks, an incorrect action-set count field, and a non-existent action-handle error constant.
+- Updated the graphics properties to max image width/height, made host-call macros variadic, removed the bogus no-op binding-count loop, and switched to the OpenXR handle error constant. A fresh CI run is pending.
 - Confirmed the pinned FEX, Wine, and DXMT submodule commits correspond to the configured upstream branches; OpenXR-SDK is pinned to a specific commit.
 - Confirmed there is no `WindowsHost.swift` in the current `app/` directory listing. The C bridge header exists, but the host-side Swift implementation is not present in this branch.
 - Restricted the full Xcode IPA workflow to pushes on `main` (relevant source paths) or manual dispatch. Previously it ran on every branch commit and would waste time on each incremental change.
