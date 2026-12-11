@@ -1,6 +1,7 @@
 import Combine
 import Foundation
 import Network
+import UIKit
 
 /// Roles for the two-device iios Link session.
 enum LinkRole: String, Codable {
@@ -103,7 +104,10 @@ final class LinkDiscovery: ObservableObject {
     }
 
     private func consider(_ services: [(String, NWEndpoint)]) {
-        guard activeConnection == nil else { return }
+        // Only the HMD initiates. The compute device advertises and accepts,
+        // preventing simultaneous cross-connects when both browsers discover
+        // each other at nearly the same time.
+        guard role == .hmd, activeConnection == nil else { return }
         for (name, endpoint) in services.sorted(by: { $0.0 < $1.0 }) {
             let expectedPrefix = "iios-\(role.peerRole.rawValue)-"
             guard name.hasPrefix(expectedPrefix), attemptedServices.insert(name).inserted else {
