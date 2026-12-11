@@ -18,13 +18,15 @@
 
 #define XR_NO_PROTOTYPES
 #define XR_USE_GRAPHICS_API_D3D11
+#include <windows.h>
+#include <d3d11.h>
+#include <dxgi.h>
 #include <openxr/openxr.h>
 #include <openxr/openxr_platform.h>
-#include <windows.h>
 #include <stdint.h>
 #include <string.h>
 #include <stdio.h>
-#include "../../host-bridge/ios_bridge.h"
+#include "../host-bridge/ios_bridge.h"
 
 // ---------------------------------------------------------------- vtable
 
@@ -40,14 +42,14 @@ static BOOL load_host_vtable(void) {
     return host && host->version == IOS_BRIDGE_VERSION;
 }
 
-#define HOST_CALL(ret, expr) do { \
+#define HOST_CALL(ret, ...) do { \
     if (!load_host_vtable()) return (ret); \
-    expr; \
+    __VA_ARGS__; \
 } while (0)
 
-#define HOST_CALLV(expr) do { \
+#define HOST_CALLV(...) do { \
     if (!load_host_vtable()) return; \
-    expr; \
+    __VA_ARGS__; \
 } while (0)
 
 // ---------------------------------------------------------------- state
@@ -56,8 +58,10 @@ typedef enum {
     SESSION_IDLE = 0,
     SESSION_READY,
     SESSION_SYNCHRONIZED,
+    SESSION_VISIBLE,
     SESSION_FOCUSED,
-    SESSION_EXIT_PENDING,
+    SESSION_STOPPING,
+    SESSION_EXITING,
     SESSION_LOSS_PENDING,
 } ShimSessionState;
 
@@ -77,6 +81,8 @@ static struct ShimActionSet g_actionsets[MAX_ACTIONSETS];
 
 static ShimSessionState g_state = SESSION_IDLE;
 static int g_session_alive = 0;
+static int g_stopping_event_sent = 0;
+static int g_exit_event_sent = 0;
 static int32_t g_swapchain_id = -1;
 static uint32_t g_image_count = 0;
 static uint64_t g_image_handles[8] = { 0 };
@@ -173,7 +179,8 @@ XRAPI_ATTR XrResult XRAPI_CALL xrGetSystemProperties(XrInstance instance, XrSyst
     props->vendorId = 0x1057;
     props->systemId = system_id_gen;
     strncpy(props->systemName, "iios iPhone", XR_MAX_SYSTEM_NAME_SIZE - 1);
-    props->graphicsProperties.maxSwapchainImageCount = 8;
+    props->graphicsProperties.maxSwapchainImageWidth = 8192;
+    props->graphicsProperties.maxSwapchainImageHeight = 8192;
     props->trackingProperties.positionTracking = XR_TRUE;
     props->trackingProperties.orientationTracking = XR_TRUE;
     return XR_SUCCESS;
@@ -235,15 +242,15 @@ XRAPI_ATTR XrResult XRAPI_CALL xrEnumerateViewConfigurationViews(
 static XrSessionState to_xr_state(ShimSessionState s) {
     switch (s) {
     case SESSION_IDLE: return XR_SESSION_STATE_IDLE;
-    case SESSION_IDLE_PENDING: return XR_SESSION_STATE_IDLE;
     case SESSION_READY: return XR_SESSION_STATE_READY;
     case SESSION_SYNCHRONIZED: return XR_SESSION_STATE_SYNCHRONIZED;
     case SESSION_VISIBLE: return XR_SESSION_STATE_VISIBLE;
     case SESSION_FOCUSED: return XR_SESSION_STATE_FOCUSED;
-    case SESSION_EXIT_PENDING: return XR_SESSION_STATE_EXIT_PENDING;
+    case SESSION_STOPPING: return XR_SESSION_STATE_STOPPING;
+    case SESSION_EXITING: return XR_SESSION_STATE_EXITING;
     case SESSION_LOSS_PENDING: return XR_SESSION_STATE_LOSS_PENDING;
     }
-    return XR_SESSION_STATE_IDLE;
+    return XR_SESSION_STATE_UNKNOWN;
 }
 
 XRAPI_ATTR XrResult XRAPI_CALL xrCreateSession(XrInstance instance, const XrSessionCreateInfo *info, XrSession *out) {
@@ -254,6 +261,8 @@ XRAPI_ATTR XrResult XRAPI_CALL xrCreateSession(XrInstance instance, const XrSess
     // host so swapchain Metal textures share the DXMT command stream.
     g_state = SESSION_IDLE;
     g_session_alive = 1;
+    g_stopping_event_sent = 0;
+    g_exit_event_sent = 0;
     *out = (XrSession)(uintptr_t)0x105701;
     return XR_SUCCESS;
 }
@@ -268,19 +277,25 @@ XRAPI_ATTR XrResult XRAPI_CALL xrDestroySession(XrSession session) {
 XRAPI_ATTR XrResult XRAPI_CALL xrBeginSession(XrSession session, const XrSessionBeginInfo *info) {
     (void)session;
     if (!info) return XR_ERROR_VALIDATION_FAILURE;
-    if (g_state == SESSION_READY) g_state = SESSION_SYNCHRONIZED;
+    if (!g_session_alive || g_state != SESSION_READY) return XR_ERROR_SESSION_NOT_READY;
+    g_state = SESSION_SYNCHRONIZED;
     return XR_SUCCESS;
 }
 
 XRAPI_ATTR XrResult XRAPI_CALL xrEndSession(XrSession session) {
     (void)session;
-    g_state = SESSION_EXIT_PENDING;
+    if (!g_session_alive || g_state != SESSION_STOPPING)
+        return XR_ERROR_SESSION_NOT_STOPPING;
+    g_state = SESSION_EXITING;
+    g_exit_event_sent = 0;
     return XR_SUCCESS;
 }
 
 XRAPI_ATTR XrResult XRAPI_CALL xrRequestExitSession(XrSession session) {
     (void)session;
-    g_state = SESSION_EXIT_PENDING;
+    if (!g_session_alive) return XR_ERROR_SESSION_LOST;
+    g_state = SESSION_STOPPING;
+    g_stopping_event_sent = 0;
     HOST_CALL(XR_ERROR_RUNTIME_FAILURE, {
         if (host->request_exit) host->request_exit();
     });
@@ -292,24 +307,39 @@ XRAPI_ATTR XrResult XRAPI_CALL xrPollEvent(XrInstance instance, XrEventDataBuffe
     if (!event) return XR_ERROR_VALIDATION_FAILURE;
     memset(event, 0, sizeof(*event));
 
-    // Drive the session state machine forward the way a real runtime would.
+    // Emit the lifecycle events in OpenXR order. The application must call
+    // xrBeginSession after READY; visible/focused follow only after begin.
     if (g_session_alive) {
-        XrEventDataSessionStateChanged *sc;
         if (g_state == SESSION_IDLE) {
             g_state = SESSION_READY;
-        } else if (g_state == SESSION_READY) {
-            g_state = SESSION_SYNCHRONIZED;
         } else if (g_state == SESSION_SYNCHRONIZED) {
+            g_state = SESSION_VISIBLE;
+        } else if (g_state == SESSION_VISIBLE) {
             g_state = SESSION_FOCUSED;
-        } else if (g_state == SESSION_EXIT_PENDING) {
-            g_state = SESSION_LOSS_PENDING;
-            g_session_alive = 0;
+        } else if (g_state == SESSION_EXITING && !g_exit_event_sent) {
+            // EXITING is the normal completion state after xrEndSession.
+            // LOSS_PENDING is reserved for an actual runtime loss.
+            g_exit_event_sent = 1;
+            event->type = XR_TYPE_EVENT_DATA_SESSION_STATE_CHANGED;
+            XrEventDataSessionStateChanged *sc = (XrEventDataSessionStateChanged *)event;
+            sc->type = XR_TYPE_EVENT_DATA_SESSION_STATE_CHANGED;
+            sc->state = XR_SESSION_STATE_EXITING;
+            return XR_SUCCESS;
+        } else if (g_state == SESSION_STOPPING && !g_stopping_event_sent) {
+            // Emit STOPPING once; the application then calls xrEndSession.
+            g_stopping_event_sent = 1;
+            event->type = XR_TYPE_EVENT_DATA_SESSION_STATE_CHANGED;
+            XrEventDataSessionStateChanged *sc = (XrEventDataSessionStateChanged *)event;
+            sc->type = XR_TYPE_EVENT_DATA_SESSION_STATE_CHANGED;
+            sc->state = XR_SESSION_STATE_STOPPING;
+            return XR_SUCCESS;
         } else {
-            event->type = XR_TYPE_UNKNOWN; // no event this poll
+            event->type = XR_TYPE_UNKNOWN;
             return XR_SUCCESS;
         }
+
         event->type = XR_TYPE_EVENT_DATA_SESSION_STATE_CHANGED;
-        sc = (XrEventDataSessionStateChanged *)event;
+        XrEventDataSessionStateChanged *sc = (XrEventDataSessionStateChanged *)event;
         sc->type = XR_TYPE_EVENT_DATA_SESSION_STATE_CHANGED;
         sc->state = to_xr_state(g_state);
         return XR_SUCCESS;
@@ -432,7 +462,6 @@ XRAPI_ATTR XrResult XRAPI_CALL xrSuggestInteractionProfileBindings(
 XRAPI_ATTR XrResult XRAPI_CALL xrAttachSessionActionSets(XrSession session, const XrSessionActionSetsAttachInfo *info) {
     (void)session;
     if (!info) return XR_ERROR_VALIDATION_FAILURE;
-    for (uint32_t i = 0; i < info->countSuggestedBindings; i++) { /* no-op */ }
     for (int i = 0; i < MAX_ACTIONSETS; i++) g_actionsets[i].active = 1;
     return XR_SUCCESS;
 }
@@ -467,7 +496,7 @@ XRAPI_ATTR XrResult XRAPI_CALL xrGetActionStateBoolean(XrSession session, const 
     int32_t slot = (int32_t)(uintptr_t)info->action - 1;
     memset(out, 0, sizeof(*out));
     out->type = XR_TYPE_ACTION_STATE_BOOLEAN;
-    if (slot < 0 || slot >= MAX_ACTIONS || !g_actions[slot].used) return XR_ERROR_ACTION_HANDLE_INVALID;
+    if (slot < 0 || slot >= MAX_ACTIONS || !g_actions[slot].used) return XR_ERROR_HANDLE_INVALID;
     uint32_t buttons; float trigger, grip; ios_pose pose;
     lookup_action(slot, &buttons, &trigger, &grip, &pose);
     const char *n = g_actions[slot].name;
@@ -487,7 +516,7 @@ XRAPI_ATTR XrResult XRAPI_CALL xrGetActionStateFloat(XrSession session, const Xr
     int32_t slot = (int32_t)(uintptr_t)info->action - 1;
     memset(out, 0, sizeof(*out));
     out->type = XR_TYPE_ACTION_STATE_FLOAT;
-    if (slot < 0 || slot >= MAX_ACTIONS || !g_actions[slot].used) return XR_ERROR_ACTION_HANDLE_INVALID;
+    if (slot < 0 || slot >= MAX_ACTIONS || !g_actions[slot].used) return XR_ERROR_HANDLE_INVALID;
     uint32_t buttons; float trigger, grip; ios_pose pose;
     lookup_action(slot, &buttons, &trigger, &grip, &pose);
     const char *n = g_actions[slot].name;
@@ -600,7 +629,7 @@ XRAPI_ATTR XrResult XRAPI_CALL xrEndFrame(XrSession session, const XrFrameEndInf
     (void)session;
     if (!info) return XR_ERROR_VALIDATION_FAILURE;
     HOST_CALL(XR_ERROR_RUNTIME_FAILURE, {
-        if (!host->submit_frame) return;
+        if (!host->submit_frame) return XR_ERROR_RUNTIME_FAILURE;
         uint64_t eyes[2] = { g_image_handles[0], g_image_handles[1] };
         ios_pose head_views[2];
         for (int i = 0; i < 2; i++) {

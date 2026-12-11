@@ -1,0 +1,37 @@
+name: iOS compile check
+
+on:
+  pull_request:
+    paths:
+      - "app/**"
+      - "xrcore/**"
+      - "link/**"
+      - "demo-game/**"
+      - "project.yml"
+      - ".github/workflows/ios-compile-check.yml"
+  workflow_dispatch:
+
+jobs:
+  compile:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Compile iOS app (unsigned)
+        run: |
+          xcodebuild \
+            -project iios.xcodeproj \
+            -scheme iios \
+            -configuration Debug \
+            -destination 'generic/platform=iOS' \
+            build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGN_ENTITLEMENTS=""

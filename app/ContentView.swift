@@ -3,6 +3,12 @@ import SwiftUI
 struct ContentView: View {
     @ObservedObject private var session = SessionController.shared
     @ObservedObject private var home = XRHome.shared
+    @StateObject private var link: LinkDiscovery
+
+    init() {
+        let role: LinkRole = UIDevice.current.userInterfaceIdiom == .pad ? .compute : .hmd
+        _link = StateObject(wrappedValue: LinkDiscovery(role: role))
+    }
 
     var body: some View {
         ZStack {
@@ -20,6 +26,19 @@ struct ContentView: View {
                 }
             } else {
                 HomeView()
+            }
+        }
+        .onAppear {
+            link.start()
+        }
+        .overlay(alignment: .topTrailing) {
+            if !session.inVR {
+                Text(link.status)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .padding(8)
+                    .background(.ultraThinMaterial, in: Capsule())
+                    .padding(12)
             }
         }
         .alert("iios", isPresented: Binding(
