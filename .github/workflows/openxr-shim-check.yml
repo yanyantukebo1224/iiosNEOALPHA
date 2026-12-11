@@ -19,8 +19,9 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-        with:
-          submodules: recursive
+
+      - name: Fetch only the OpenXR headers submodule
+        run: git submodule update --init windows/vendor/OpenXR-SDK
 
       - name: Install MinGW-w64
         run: |
