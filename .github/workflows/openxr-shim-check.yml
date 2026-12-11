@@ -30,7 +30,7 @@ jobs:
 
       - name: Compile OpenXR shim
         run: |
-          CC=x86_64-w64-mingw32-gcc ./windows/openxr-shim/build.sh
+          CC=x86_64-w64-mingw32-gcc bash ./windows/openxr-shim/build.sh
 
       - name: Verify DLL output
         run: |
