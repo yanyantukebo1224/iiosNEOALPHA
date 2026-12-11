@@ -36,3 +36,11 @@ jobs:
         run: |
           test -s windows/dist/shim/openxr_loader.dll
           file windows/dist/shim/openxr_loader.dll
+
+      - name: Preserve compiled shim
+        uses: actions/upload-artifact@v4
+        with:
+          name: iios-openxr-shim-${{ github.sha }}
+          path: windows/dist/shim/openxr_loader.dll
+          if-no-files-found: error
+          retention-days: 30
