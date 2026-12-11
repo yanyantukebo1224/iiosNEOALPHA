@@ -10,6 +10,7 @@ on:
       - "xrcore/**"
       - "demo-game/**"
       - "alvr-client/**"
+      - "link/**"
       - "project.yml"
       - ".github/workflows/build.yml"
   workflow_dispatch:
