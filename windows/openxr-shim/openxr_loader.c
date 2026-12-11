@@ -79,6 +79,7 @@ static struct ShimActionSet g_actionsets[MAX_ACTIONSETS];
 
 static ShimSessionState g_state = SESSION_IDLE;
 static int g_session_alive = 0;
+static int g_stopping_event_sent = 0;
 static int32_t g_swapchain_id = -1;
 static uint32_t g_image_count = 0;
 static uint64_t g_image_handles[8] = { 0 };
@@ -256,6 +257,7 @@ XRAPI_ATTR XrResult XRAPI_CALL xrCreateSession(XrInstance instance, const XrSess
     // host so swapchain Metal textures share the DXMT command stream.
     g_state = SESSION_IDLE;
     g_session_alive = 1;
+    g_stopping_event_sent = 0;
     *out = (XrSession)(uintptr_t)0x105701;
     return XR_SUCCESS;
 }
@@ -277,8 +279,7 @@ XRAPI_ATTR XrResult XRAPI_CALL xrBeginSession(XrSession session, const XrSession
 
 XRAPI_ATTR XrResult XRAPI_CALL xrEndSession(XrSession session) {
     (void)session;
-    if (!g_session_alive || (g_state != SESSION_STOPPING && g_state != SESSION_FOCUSED &&
-                             g_state != SESSION_VISIBLE && g_state != SESSION_SYNCHRONIZED))
+    if (!g_session_alive || g_state != SESSION_STOPPING)
         return XR_ERROR_SESSION_NOT_STOPPING;
     g_state = SESSION_EXITING;
     return XR_SUCCESS;
@@ -288,6 +289,7 @@ XRAPI_ATTR XrResult XRAPI_CALL xrRequestExitSession(XrSession session) {
     (void)session;
     if (!g_session_alive) return XR_ERROR_SESSION_LOST;
     g_state = SESSION_STOPPING;
+    g_stopping_event_sent = 0;
     HOST_CALL(XR_ERROR_RUNTIME_FAILURE, {
         if (host->request_exit) host->request_exit();
     });
@@ -311,12 +313,9 @@ XRAPI_ATTR XrResult XRAPI_CALL xrPollEvent(XrInstance instance, XrEventDataBuffe
         } else if (g_state == SESSION_EXITING) {
             g_state = SESSION_LOSS_PENDING;
             g_session_alive = 0;
-        } else if (g_state != SESSION_READY && g_state != SESSION_FOCUSED &&
-                   g_state != SESSION_STOPPING && g_state != SESSION_LOSS_PENDING) {
-            event->type = XR_TYPE_UNKNOWN;
-            return XR_SUCCESS;
-        } else if (g_state == SESSION_STOPPING) {
-            // The application observes STOPPING and calls xrEndSession.
+        } else if (g_state == SESSION_STOPPING && !g_stopping_event_sent) {
+            // Emit STOPPING once; the application then calls xrEndSession.
+            g_stopping_event_sent = 1;
             event->type = XR_TYPE_EVENT_DATA_SESSION_STATE_CHANGED;
             XrEventDataSessionStateChanged *sc = (XrEventDataSessionStateChanged *)event;
             sc->type = XR_TYPE_EVENT_DATA_SESSION_STATE_CHANGED;
