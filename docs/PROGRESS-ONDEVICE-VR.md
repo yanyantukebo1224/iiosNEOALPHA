@@ -8,7 +8,7 @@ Target: iPhone standalone execution of Windows/OpenXR VR software. PC streaming 
 
 **Milestone 1 — Make the existing OpenXR shim compile cleanly and define a valid session lifecycle.**
 
-Status: Milestone 1 compile gate passed. The OpenXR shim compiled successfully as a Windows x86-64 DLL, and the workflow uploaded the DLL as a 30-day artifact. The follow-up EXITING-state correction also passed CI and produced a second retained DLL. Runtime/device validation remain open.
+Status: Milestone 1 compile gate passed. The OpenXR shim compiled successfully as a Windows x86-64 DLL, and CI retained the artifact. Strategy updated: reuse the already-working Madeira Windows execution host; FEX/Wine/DXMT are not to be rebuilt from scratch. Current critical path is host integration, Wine-native OpenXR calls, and DXMT-to-Metal frame presentation.
 
 ## Baseline audit
 
@@ -53,15 +53,22 @@ Status: Milestone 1 compile gate passed. The OpenXR shim compiled successfully a
 - Restricted the full Xcode IPA workflow to pushes on `main` (relevant source paths) or manual dispatch. Previously it ran on every branch commit and would waste time on each incremental change.
 - No successful C compilation or iPhone device test has been confirmed yet.
 
+## 2026-12-11 strategy correction
+- User correctly noted that FEX/Wine are mature existing projects. Audit confirmed the pinned `steam/madeira` submodule contains an existing iOS Windows-game runtime and build recipes; Madeira 0.2.0 also has a published 186 MB iOS IPA and local Windows-game execution.
+- Production launch path is Madeira's `WineProcessBridge.m` calling `__wine_main(argc, argv)` through `wine_process_start(prefix_path)`. Do not confuse it with `FEXBridge.mm`, which includes a minimal FEXCore/ELF smoke-test harness.
+- The previous estimate of 1–3 months for FEX/Wine startup was too pessimistic. Revised estimates: existing Windows app launch hours–days if toolchain/artifacts are accessible; OpenXR lifecycle + pose smoke test several days–2 weeks; first real stereo frame 2–6 weeks; first playable Windows VR title roughly 1–3 months or more. These are estimates, not guarantees.
+- New plan: use Madeira as the execution host and integrate iios XRCore/OpenXR into that host, instead of recreating its launch/runtime pipeline in the minimal iios XcodeGen target.
+- Detailed plan: [FAST-PATH-MADEIRA.md](FAST-PATH-MADEIRA.md).
+
 ## Current review
 - Draft PR: https://github.com/yanyantukebo1224/iiosNEOALPHA/pull/1
 - Integration design: [ONDEVICE-OPENXR-INTEGRATION.md](ONDEVICE-OPENXR-INTEGRATION.md). This records the confirmed GetProcAddress/native-Mach-O mismatch and the proposed Wine Unix-call bridge direction.
 
 ## Next actions
-1. Compile-check the latest EXITING-state correction.
-2. Reuse the already-pinned `steam/madeira` build recipes and matching vendor commits; first map the minimum native archives and PE modules required for the first launch instead of building every optional graphics backend.
-3. Replace the shim's current `GetProcAddress(GetModuleHandleW(NULL), "ios_host_get_vtable")` assumption: it looks in the guest PE main module, not the native iOS Mach-O symbol table. Implement a guest-visible Wine Unix-call/builtin bridge after confirming the pinned Madeira/Wine ABI.
-4. Implement the host vtable using the existing XRCore pose/controller data and a real Metal/DXMT shared-texture path. Do not report graphical OpenXR as working before this exists.
+1. Audit the exact pinned Madeira Xcode target and process launch pipeline; identify the smallest safe integration point for XRCore.
+2. Replace iios' placeholder layer build/status detection with real Madeira build outputs and caching.
+3. Implement the OpenXR-to-native XRCore bridge using Wine's builtin/Unix-call mechanism, not guest PE GetProcAddress.
+4. Validate OpenXR instance/system/session and pose query before implementing real DXMT-to-Metal swapchain sharing.
 
 ## Definition of done for the first usable milestone
 - The shim builds as a Windows x86-64 DLL in CI.
